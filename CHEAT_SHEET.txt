@@ -1,0 +1,215 @@
+===============================================================================
+BENCHMARKSUITE v1.0.0 - CHEAT SHEET
+Zero-Dependency Python Performance Benchmarking
+Built by ATLAS (Team Brain) | Logan Smith / Metaphy LLC
+===============================================================================
+
+QUICK START
+-----------
+from benchmarksuite import BenchmarkSuite
+
+suite = BenchmarkSuite("My Benchmarks")
+suite.add(my_function, name="func_name", iterations=100)
+result = suite.run()
+result.print_report()
+
+INSTALL
+-------
+# No install needed - copy benchmarksuite.py to your project
+python benchmarksuite.py version   # verify it works
+
+PYTHON API - BENCHMARKSUITE CLASS
+----------------------------------
+BenchmarkSuite(name, config=None)          # Create suite
+suite.add(func, name=None,                 # Add function
+          iterations=None, warmup=None,
+          disable_gc=None)
+suite.add_script(path, args=None,          # Add script file
+                 name=None, iterations=None)
+suite.run(verbose=False) -> SuiteResult    # Execute all, return results
+suite.clear()                               # Remove all entries
+len(suite)                                  # Number of entries
+
+CHAINING:
+suite = (BenchmarkSuite("Suite")
+    .add(func_a, name="a")
+    .add(func_b, name="b"))
+
+BENCHMARKCONFIG (frozen dataclass)
+-----------------------------------
+BenchmarkConfig(
+    iterations=100,         # Times to measure (default: 100)
+    warmup=3,               # Warmup runs, not measured (default: 3)
+    disable_gc=True,        # Disable GC during measure (default: True)
+    threshold_percent=10.0  # Regression % threshold (default: 10.0)
+)
+
+SUITE RESULT
+------------
+result.suite_name           # Suite display name
+result.results              # List[BenchmarkResult]
+result.total_wall_time      # Wall clock seconds for full run
+result.passed_count         # Count successful benchmarks
+result.failed_count         # Count failed benchmarks
+result.fastest              # BenchmarkResult (fastest mean)
+result.slowest              # BenchmarkResult (slowest mean)
+result.get_by_name("name")  # Find by name, returns None if missing
+result.print_report(fmt="terminal|json|markdown|csv")
+result.to_dict()            # JSON-serializable dict
+
+BENCHMARK RESULT
+----------------
+r.name              # str: display name
+r.config            # BenchmarkConfig used
+r.stats             # FunctionStats (see below)
+r.raw_timings       # List[float]: all measurements in seconds
+r.error             # str or None: error message if failed
+r.passed            # bool: True if no error
+r.timestamp         # ISO datetime string
+
+FUNCTION STATS (all times in seconds)
+--------------------------------------
+stats.iterations    # int: number of measured runs
+stats.total_time    # float: sum of all timings
+stats.min_time      # float: fastest run
+stats.max_time      # float: slowest run
+stats.mean_time     # float: arithmetic mean
+stats.median_time   # float: 50th percentile
+stats.stddev_time   # float: standard deviation
+stats.variance_time # float: variance
+stats.p75_time      # float: 75th percentile
+stats.p90_time      # float: 90th percentile
+stats.p95_time      # float: 95th percentile
+stats.p99_time      # float: 99th percentile
+stats.cv_percent    # float: stddev/mean*100 (lower = more consistent)
+stats.ops_per_sec   # float: 1/mean (throughput)
+stats.to_dict()     # dict: all fields
+
+DECORATOR
+---------
+from benchmarksuite import benchmark
+
+@benchmark(iterations=1000, warmup=5)
+def my_function():
+    pass    # Runs and prints results when module loads
+
+BASELINE COMPARISON
+--------------------
+from benchmarksuite import save_baseline, load_baseline, compare_baselines
+
+save_baseline(suite_result, "baseline.json")    # Save
+baseline = load_baseline("baseline.json")       # Load
+comp = compare_baselines(current, baseline,     # Compare
+                         threshold_percent=10.0)
+
+comp.has_regressions         # bool
+comp.regressions             # List[ComparisonEntry]
+comp.improvements            # List[ComparisonEntry]
+entry.status                 # REGRESSION|FASTER|OK|NEW|REMOVED|ERROR
+entry.delta_percent          # float: % change (+= slower, -= faster)
+entry.current_mean           # float: current mean time
+entry.baseline_mean          # float: baseline mean time
+
+REPORTERS
+---------
+from benchmarksuite import TerminalReporter, JSONReporter, MarkdownReporter, CSVReporter
+
+TerminalReporter.format_suite(result)         # ASCII table
+TerminalReporter.format_comparison(comp)      # Comparison table
+JSONReporter.format_suite(result)             # JSON string
+JSONReporter.format_comparison(comp)          # JSON string
+MarkdownReporter.format_suite(result)         # Markdown table
+MarkdownReporter.format_comparison(comp)      # Markdown comparison
+CSVReporter.format_suite(result)              # CSV string
+
+CLI - RUN
+---------
+python benchmarksuite.py run script.py
+  --iterations N      Times to measure (default: 100)
+  --warmup N          Warmup runs (default: 3)
+  --format FORMAT     terminal|json|markdown|csv (default: terminal)
+  --output FILE       Save to file (default: stdout)
+  --save-baseline F   Save results as baseline JSON
+  --no-gc-disable     Allow GC during measurement
+  --verbose           Show progress
+  --name NAME         Override benchmark display name
+
+CLI - COMPARE
+-------------
+python benchmarksuite.py compare current.json baseline.json
+  --threshold PCT     Regression % (default: 10.0)
+  --format FORMAT     terminal|json|markdown
+  --no-fail           Don't exit 1 on regression
+  --output FILE       Save output to file
+
+EXIT CODES
+----------
+0 = Success / no regressions
+1 = Regressions found (compare) or benchmark failed (run)
+2 = Error (file not found, invalid args, etc.)
+130 = Interrupted (Ctrl+C)
+
+CV% INTERPRETATION
+------------------
+<5%   = Excellent consistency (very reliable measurement)
+5-10% = Good consistency
+10-20% = Moderate (consider more iterations)
+>30%  = High variability (run more iterations, close other apps)
+
+CHOOSING ITERATIONS
+--------------------
+< 1 us functions  -> 10,000+ iterations
+1-100 us          -> 1,000+ iterations
+100us - 10ms      -> 100-1,000 iterations
+10ms - 1s         -> 10-100 iterations
+> 1s              -> 3-10 iterations
+
+TIME UNIT REFERENCE
+--------------------
+1 second    = 1,000 milliseconds (ms)
+1 ms        = 1,000 microseconds (us)
+1 us        = 1,000 nanoseconds (ns)
+display: ns < us < ms < s (auto-selected by value)
+
+COMMON PATTERNS
+---------------
+# A/B test two functions
+suite = BenchmarkSuite("A/B Test")
+suite.add(func_a, name="approach_a", iterations=500)
+suite.add(func_b, name="approach_b", iterations=500)
+results = suite.run()
+print(f"Winner: {results.fastest.name}")
+
+# Regression guard
+baseline = load_baseline("baseline.json")
+comp = compare_baselines(new_results, baseline)
+if comp.has_regressions:
+    sys.exit(1)   # Fail CI
+
+# JSON export
+result.to_dict()                     # As dict
+JSONReporter.format_suite(result)    # As JSON string
+
+INTEGRATION WORKFLOW (Team Brain)
+----------------------------------
+1. profilescope run script.py         # Find WHERE time is spent
+2. benchmarksuite run script.py       # Measure HOW FAST
+3. Fix the bottleneck
+4. benchmarksuite run script.py --save-baseline fixed.json
+5. benchmarksuite compare fixed.json original.json
+6. Prove improvement quantitatively
+
+FILES
+-----
+benchmarksuite.py        # Main tool (1,278 LOC)
+test_benchmarksuite.py   # Tests (72 tests, 100% passing)
+README.md                # Full documentation
+EXAMPLES.md              # 12 working examples
+CHEAT_SHEET.txt          # This file
+
+GitHub: https://github.com/DonkRonk17/BenchmarkSuite
+
+===============================================================================
+ATLAS | Team Brain ToolForge | Tool #76 | February 20, 2026
+For the Maximum Benefit of Life. One World. One Family. One Love.
+===============================================================================

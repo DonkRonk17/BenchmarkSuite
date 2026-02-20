@@ -1,0 +1,4 @@
+# BenchmarkSuite requires no external dependencies.
+# Pure Python standard library only.
+# Python 3.8+ required.
+
